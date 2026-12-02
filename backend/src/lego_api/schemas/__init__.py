@@ -154,6 +154,17 @@ class SetImagesOut(BaseModel):
     images: list[SetImageOut] = Field(default_factory=list)
 
 
+class SetVariantOut(BaseModel):
+    """Jeden set pod holým číslom z krabice (4206-1, 4206-2) na výber."""
+
+    catalog_num: str
+    name: str
+    year: int | None = None
+    theme: str | None = None
+    num_parts: int | None = None
+    image_url: str | None = None
+
+
 class CatalogDetailOut(CatalogOut):
     ownership: OwnershipOut | None = None
     members: list[CatalogOut] = Field(default_factory=list)

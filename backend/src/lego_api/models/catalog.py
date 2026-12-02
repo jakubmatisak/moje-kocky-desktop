@@ -138,6 +138,8 @@ class CatalogItem(Base):
     base_name: Mapped[str] = mapped_column("name", String(255))
     base_year: Mapped[int | None] = mapped_column("year", default=None)
     base_theme: Mapped[str | None] = mapped_column("theme", String(120), default=None)
+    #: Koreň stromu tém Rebrickable (City pre Mining); prázdny = ešte nedopočítaný.
+    base_theme_root: Mapped[str | None] = mapped_column("theme_root", String(120), default=None)
     base_num_parts: Mapped[int | None] = mapped_column("num_parts", default=None)
     base_num_minifigs: Mapped[int | None] = mapped_column("num_minifigs", default=None)
     base_image_url: Mapped[str | None] = mapped_column("image_url", String(500), default=None)
@@ -167,7 +169,9 @@ class CatalogItem(Base):
     # Bez prístupu len číslo, rovnako ako riadok, ktorý v katalógu nemá obsah.
     name = _rb_field("name", default=lambda item: f"Set {item.catalog_num}")
     year = _rb_field("year")
-    theme = _rb_field("theme")
+    #: Téma z Rebrickable tak, ako prišla: najužšia (Mining, Series 26 Minifigures).
+    rb_theme = _rb_field("theme")
+    theme_root = _rb_field("theme_root", fallback=False)
     num_parts = _rb_field("num_parts")
     num_minifigs = _rb_field("num_minifigs")
     image_url = _rb_field("image_url")
@@ -195,7 +199,7 @@ class CatalogItem(Base):
     bs_launch_date = _facts_field(visibility.BRICKSET, "bs_launch_date", "launch_date")
     bs_dates_at = _facts_field(visibility.BRICKSET, "bs_dates_at", "dates_at")
 
-    subtheme = _facts_field(visibility.BRICKECONOMY, "subtheme")
+    be_subtheme = _facts_field(visibility.BRICKECONOMY, "be_subtheme", "subtheme")
     retired_date = _facts_field(visibility.BRICKECONOMY, "retired_date")
     released_date = _facts_field(visibility.BRICKECONOMY, "released_date")
     minifig_no = _facts_field(visibility.BRICKECONOMY, "minifig_no")
@@ -231,6 +235,37 @@ class CatalogItem(Base):
             and facts is not None
             and (facts.found is False or facts.extended_at is not None)
         )
+
+    @property
+    def theme(self) -> str | None:
+        """Hlavná téma: City, nie Mining. Filter, koláč aj karta setu idú podľa nej.
+
+        Brickset ju vedie priamo, Rebrickable len ako koreň stromu tém.
+        Figúrka zo série a séria sama ostávajú pod svojou sériou
+        (Series 26 Minifigures), inak by sa všetky zliali do jednej témy.
+        """
+        leaf = self.rb_theme
+        if self.parent_num or self.is_series:
+            return leaf
+        return self.bs_theme or self.theme_root or leaf
+
+    @theme.setter
+    def theme(self, value: str | None) -> None:
+        self.base_theme = value
+
+    @property
+    def subtheme(self) -> str | None:
+        """Podtéma: z BrickEconomy, inak najužšia téma Rebrickable (Mining)."""
+        if self.be_subtheme:
+            return self.be_subtheme
+        if self.parent_num or self.is_series:
+            return None
+        leaf = self.rb_theme
+        return leaf if leaf and leaf != self.theme else None
+
+    @subtheme.setter
+    def subtheme(self, value: str | None) -> None:
+        self.be_subtheme = value
 
     @property
     def release_date(self):

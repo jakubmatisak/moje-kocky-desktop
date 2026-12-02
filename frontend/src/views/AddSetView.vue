@@ -39,10 +39,12 @@
   import KeyHint from '@/components/KeyHint.vue'
   import PlaceFields from '@/components/PlaceFields.vue'
   import SetImage from '@/components/SetImage.vue'
+  import VariantPickerDialog from '@/components/VariantPickerDialog.vue'
   import { useCategoryPicker } from '@/composables/useCategoryPicker'
   import { useEuroPreview } from '@/composables/useDisplayCurrency'
   import { foreignEntryOn } from '@/composables/useDisplayPrefs'
   import { useFormMemory } from '@/composables/useFormMemory'
+  import { useVariantPicker } from '@/composables/useVariantPicker'
   import { useWishlistReturn } from '@/composables/useWishlistReturn'
   import { droppedWishes, saveWithFollowups, undoCreated } from '@/scanner/saveFlow'
   import { decideScan } from '@/scanner/scanFlow'
@@ -68,6 +70,9 @@
   import { afterSaveRoute } from '@/utils/series'
 
   const { t } = useI18n()
+  // 4206 sú koľajnice aj smetiarske auto: pri holom čísle sa najprv vyberá variant.
+  const { open: variantsOpen, variants, pick: pickVariant, choose: chooseVariant } = useVariantPicker()
+  const variantFor = ref('')
   const router = useRouter()
   const route = useRoute()
   const collection = useCollectionStore()
@@ -195,11 +200,15 @@
   }
 
   async function lookup (): Promise<void> {
-    const num = setNumber.value.trim()
-    if (!num) return
+    const typed = setNumber.value.trim()
+    if (!typed) return
     searching.value = true
     resetFound()
     try {
+      variantFor.value = typed
+      const num = await pickVariant(typed)
+      if (!num) return
+      setNumber.value = num
       const { data, error: err } = await api.GET('/catalog/{num}', {
         params: { path: { num } },
       })
@@ -1001,5 +1010,7 @@
     </div>
 
     <BarcodeScanner v-model="scanOpen" @detected="onScanned" />
+
+    <VariantPickerDialog :number="variantFor" :open="variantsOpen" :variants="variants" @choose="chooseVariant" />
   </div>
 </template>

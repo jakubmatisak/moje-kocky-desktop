@@ -3,6 +3,7 @@ import type * as Router from 'vue-router'
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import VariantPickerDialog from '@/components/VariantPickerDialog.vue'
 import i18n from '@/plugins/i18n'
 import { useNotifyStore } from '@/stores/notify'
 import { useScannerStore } from '@/stores/scanner'
@@ -21,7 +22,9 @@ vi.mock('vue-router', async original => ({
 /** Čo je v Chcem, keď sa Pridať set pýta ('/wishlist'). */
 let wished: Array<{ catalog_num: string }> = []
 
-const SETS: Record<string, string> = { '10294-1': 'Titanic', '21318-1': 'Tree House' }
+const SETS: Record<string, string> = { '10294-1': 'Titanic', '21318-1': 'Tree House', '4206-2': 'Recycling Truck' }
+/** Na aké čísla sa Pridať set pýtal katalógu. */
+const looked: string[] = []
 
 /** Titanic bol v Chcem; uloženie ho odtiaľ vyradí a odpoveď to povie. */
 const REMOVED = {
@@ -36,8 +39,14 @@ vi.mock('@/api/client', async original => ({
   ...(await original<typeof Client>()),
   api: {
     GET: async (path: string, init?: { params?: { path?: { num?: string } } }) => {
+      if (path === '/catalog/{num}/variants') {
+        const num = init?.params?.path?.num ?? ''
+        const both = [{ catalog_num: '4206-1', name: 'Track' }, { catalog_num: '4206-2', name: 'Recycling Truck' }]
+        return { data: num === '4206' ? both : [] }
+      }
       if (path === '/catalog/{num}') {
         const num = init?.params?.path?.num ?? ''
+        looked.push(num)
         return { data: { catalog_num: num, name: SETS[num], kind: 'set', members: [], tags: [] } }
       }
       if (path === '/auth/me/preferences') {
@@ -206,5 +215,36 @@ describe('Pridať set: kúpený set vypadne z Chcem a dá sa vrátiť', () => {
     await flushPromises()
 
     expect(post).toHaveBeenCalledWith('/items', { body: expect.objectContaining({ keep_wishlist: keep }) })
+  })
+})
+
+describe('Pridať set: číslo z krabice pod viacerými setmi', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'sk'
+    wished = []
+    looked.length = 0
+  })
+
+  it('4206 ponúkne výber a hľadá zvolený variant, nie koľajnice pod -1', async () => {
+    query = { code: '4206' }
+    const wrapper = await mountAdd()
+
+    const dialog = wrapper.findComponent(VariantPickerDialog)
+    expect(dialog.props('open')).toBe(true)
+    expect(looked).toEqual([])
+
+    dialog.vm.$emit('choose', '4206-2')
+    await flushPromises()
+    expect(looked).toEqual(['4206-2'])
+  })
+
+  it('zrušený výber nehľadá nič', async () => {
+    query = { code: '4206' }
+    const wrapper = await mountAdd()
+
+    wrapper.findComponent(VariantPickerDialog).vm.$emit('choose', null)
+    await flushPromises()
+    expect(looked).toEqual([])
   })
 })

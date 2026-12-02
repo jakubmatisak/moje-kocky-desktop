@@ -26,6 +26,15 @@ log = logging.getLogger(__name__)
 
 BASE_URL = "https://rebrickable.com/api/v3/lego"
 
+#: Témy podľa id, spoločné pre všetky zdroje v procese.
+_THEMES: dict[int, dict] = {}
+
+
+def forget_themes() -> None:
+    """Pre testy: každý začína bez zapamätaných tém."""
+    _THEMES.clear()
+
+
 #: Balenia v téme série: sáčok, kompletná sada, multipack. Nemajú dieliky.
 _PACKAGING_PARTS = 0
 #: Rebrickable vráti na stránku najviac 1000 záznamov. Tém je okolo 500,
@@ -101,8 +110,10 @@ class RebrickableProvider:
         self._client = client
         #: Pravidlá sťahovania účtu; bez nich (testy) smie všetko.
         self._policy = policy or FetchPolicy()
-        # Témy sa menia raz za rok, stačí ich držať v pamäti procesu.
-        self._theme_cache: dict[int, dict] = {}
+        # Témy sa menia raz za rok, stačí ich držať v pamäti procesu (``_THEMES``):
+        # zdroj vzniká pre každú požiadavku a hľadanie variantov by inak pýtalo
+        # tie isté témy pri každom čísle znova.
+        self._theme_cache = _THEMES
         #: Posledné volanie dostalo odpoveď (aj 404). False = výpadok, 5xx,
         #: 429: taký výsledok sa nepamätá, skúsi sa nabudúce.
         self.last_answered = True
@@ -187,6 +198,54 @@ class RebrickableProvider:
             parent = await self._theme(parent_id)
             parent_name = parent.get("name") if parent else None
         return theme.get("name"), parent_name
+
+    async def theme_root(self, theme_id: int | None) -> str | None:
+        """Koreň stromu tém: Mining → City. Téma bez rodiča je sama sebe koreňom."""
+        name: str | None = None
+        for _ in range(6):
+            if theme_id is None:
+                break
+            theme = await self._theme(theme_id)
+            if theme is None:
+                break
+            name = theme.get("name") or name
+            theme_id = theme.get("parent_id")
+        return name
+
+    async def all_themes(self) -> list[dict] | None:
+        """Celý strom tém jedným volaním (id, parent_id, name); None pri chybe."""
+        if not self.enabled:
+            return None
+        data = await self._get(
+            f"{BASE_URL}/themes/", params={"page_size": _PAGE_SIZE}, timeout=_SLOW_TIMEOUT
+        )
+        if data is None:
+            return None
+        return [t for t in data.get("results", []) if isinstance(t, dict)]
+
+    async def set_theme_id(self, num: str) -> int | None:
+        """``theme_id`` jedného setu; len keď sa meno témy nedá určiť inak."""
+        if not self.enabled:
+            return None
+        data = await self._get(f"{BASE_URL}/sets/{num}/")
+        theme_id = data.get("theme_id") if data else None
+        return theme_id if isinstance(theme_id, int) else None
+
+    async def number_variants(self, base: str) -> list[CatalogMetadata] | None:
+        """Sety s číslom ``{base}-N`` jedným hľadaním (4206-1 koľajnice, 4206-2 auto).
+
+        Hľadanie trafí aj iné čísla s ``base`` v sebe (42061), tie sa zahodia.
+        None = Rebrickable neodpovedal.
+        """
+        if not self.enabled:
+            return None
+        data = await self._get(f"{BASE_URL}/sets/", params={"search": base, "page_size": 100})
+        if data is None:
+            return None
+        wanted = re.compile(rf"^{re.escape(base)}-\d+$")
+        rows = [r for r in data.get("results", []) if wanted.match(r.get("set_num") or "")]
+        out = [await self._to_metadata(r, CatalogKind.SET) for r in rows]
+        return sorted(out, key=_member_order)
 
     # --- položky ------------------------------------------------------------
 
@@ -534,6 +593,7 @@ class RebrickableProvider:
             kind=kind,
             year=data.get("year"),
             theme=theme_name,
+            theme_root=await self.theme_root(theme_id),
             num_parts=data.get("num_parts"),
             image_url=data.get("set_img_url"),
             rrp_eur=Decimal(str(rrp)) if rrp else None,

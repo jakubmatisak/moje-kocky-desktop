@@ -12,6 +12,7 @@ from lego_api.ean import normalize_ean
 from lego_api.models import CatalogItem
 from lego_api.providers.base import CatalogMetadata
 from lego_api.providers.brickset import BricksetProvider
+from lego_api.providers.rebrickable import RebrickableProvider
 from lego_api.providers.upcitemdb import UpcItemDbProvider
 from lego_api.schemas import (
     BricksetBackfillOut,
@@ -22,8 +23,9 @@ from lego_api.schemas import (
     ManualCatalogRequest,
     OwnershipOut,
     SetImagesOut,
+    SetVariantOut,
 )
-from lego_api.services import brickset_extras
+from lego_api.services import brickset_extras, theme_roots
 from lego_api.services.barcode import find_by_ean, forget_misses
 from lego_api.services.catalog import CatalogService, base_number, normalize_num
 from lego_api.services.collection import ownership_summary
@@ -49,7 +51,14 @@ async def _ownership(session, user_id: int, catalog_num: str) -> OwnershipOut:
 async def start_brickset_backfill(
     user: CurrentUser, settings: SettingsDep, keys: CurrentKeys, background: BackgroundTasks
 ) -> BricksetBackfillOut:
-    """Doplní popis, štítky a hodnotenie setom zo zbierky, najviac 40 za beh."""
+    """Doplní popis, štítky a hodnotenie setom zo zbierky, najviac 40 za beh.
+
+    Popri tom aj hlavnú tému setom spred nej (``theme_roots``): zoznam tém
+    Rebrickable je jedno volanie zadarmo a bez práce nejde von nič.
+    """
+    rebrickable = RebrickableProvider.for_user(settings, keys)
+    if rebrickable.enabled:
+        background.add_task(theme_roots.backfill, get_sessionmaker(), rebrickable)
     provider = BricksetProvider.for_user(settings, keys)
     state = brickset_extras.backfill_state()
     started = provider.enabled and not state.running
@@ -202,6 +211,29 @@ async def get_catalog_item(
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Set {num} sa nenašiel v žiadnom zdroji")
     await session.commit()
     return await catalog_detail(session, settings, keys, user.id, item)
+
+
+@router.get("/{num}/variants", response_model=list[SetVariantOut])
+async def get_variants(
+    num: str, user: CurrentUser, session: SessionDep, settings: SettingsDep, keys: CurrentKeys
+) -> list[SetVariantOut]:
+    """Sety pod holým číslom (4206-1, 4206-2), aby si používateľ vybral.
+
+    Pridať set a Overiť cenu sa pýtajú pred hľadaním; pri jednom variante
+    alebo pri sérii je zoznam kratší než dva a výber sa neukáže.
+    """
+    service = CatalogService(session, settings, keys)
+    return [
+        SetVariantOut(
+            catalog_num=m.catalog_num,
+            name=m.name,
+            year=m.year,
+            theme=m.theme,
+            num_parts=m.num_parts,
+            image_url=m.image_url,
+        )
+        for m in await service.variants(num)
+    ]
 
 
 @router.get("/{num}/children", response_model=list[CatalogOut])

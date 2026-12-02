@@ -41,6 +41,8 @@ class CatalogMetadata:
     image_count: int | None = None
     #: Plná odpoveď Brickset (``extendedData``: popis, štítky). Vlna ju nemá.
     extended: bool = False
+    #: Koreň stromu tém Rebrickable (City pre Mining); ``theme`` je najužšia téma.
+    theme_root: str | None = None
     #: Dátum uvedenia od LEGO (Brickset ``launchDate``, inak prvý deň na LEGO.com).
     launch_date: date | None = None
     #: Kategória Brickset (Normal, Extended, Collection, Gear…): je to set?

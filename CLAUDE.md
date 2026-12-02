@@ -355,7 +355,29 @@ sáčok, kompletná sada a multipack, majú nula dielikov a medzi členov nepatr
 
 **Set nevracia názov témy, len `theme_id`.** Musí sa dotiahnuť cez
 `/themes/{id}/`, inak zostane téma prázdna a rozpadne sa filter aj koláč.
-Témy sa cachujú v pamäti procesu.
+Témy sa cachujú v pamäti procesu (`providers/rebrickable.py::_THEMES`,
+spoločné pre všetky zdroje; testy ich mažú v `conftest`).
+
+**Téma setu je hlavná téma, nie najužšia.** Rebrickable dáva setu najužšiu
+tému (Mining, Fire, Police) a City je až jej koreň; filter City kedysi
+ukázal len kalendáre. `CatalogItem.theme` je hlavná téma: Brickset
+`bs_theme`, inak koreň stromu Rebrickable (`catalog_items.theme_root`,
+ukladá sa pri stiahnutí, `RebrickableProvider.theme_root`), inak najužšia.
+Najužšia ostáva v `rb_theme` a je podtémou (`CatalogItem.subtheme`), keď ju
+nedá BrickEconomy (`be_subtheme`). Figúrka zo série a séria sama ostávajú pod
+svojou sériou (`parent_num`, `is_series`). Staršie riadky bez koreňa dopĺňa
+`services/theme_roots.py` na pozadí pri otvorení Zbierky (spúšťa ho
+`POST /catalog/brickset/backfill`): jeden zoznam tém Rebrickable, meno, ktoré
+je samo hlavnou témou (Technic), patrí pod ňu, nejednoznačné (Police pod City
+aj Town) sa opýta `theme_id` setu, najviac `SET_LOOKUPS` 30 za beh.
+
+**Holé číslo môže patriť viacerým setom.** 4206-1 sú koľajnice, 4206-2
+smetiarske auto. Pridať set aj Overiť cenu sa pred hľadaním opýtajú
+`GET /catalog/{num}/variants` (`CatalogService.variants`: katalóg a jedno
+hľadanie Rebrickable `/sets/?search=`, len `{num}-N`, nič sa neukladá) a pri
+dvoch a viac ukážu `VariantPickerDialog` (`composables/useVariantPicker.ts`).
+Séria (lokálna aj podľa CMF rodiča v odpovedi) zoznam nedostane, má vlastný
+výber figúrok. Číslo s variantom a čiarový kód idú bez otázky.
 
 **Pri holom čísle má séria prednosť pred svojím prvým členom.**
 `normalize_num` skúša variant `-1` ako prvý, takže bez poistky v `get_local`
@@ -1124,7 +1146,7 @@ takže pri pridaní komponentu do šablóny skontroluj import.
 
 ## Testy
 
-Backend má 907 testov, frontend 458. Jadro logiky je pokryté v `test_portfolio.py`,
+Backend má 924 testov, frontend 464. Jadro logiky je pokryté v `test_portfolio.py`,
 `test_pricing.py`, `test_refresh.py`, `test_insights.py`, `test_inflation.py` a `test_import.py`, poskytovatelia v `test_providers.py`
 bežia proti uloženým JSON odpovediam cez `respx`, teda bez siete. Fixtúry
 majú tvar reálnych odpovedí, vrátane setu, ktorý je ešte v predaji a nemá

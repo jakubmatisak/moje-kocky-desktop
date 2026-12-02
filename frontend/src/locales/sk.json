@@ -1525,5 +1525,9 @@
     "intro": "Tieto veci sa objavia, keď pripojíš kľúč k službe (alebo ju zapneš). Údaje zo služby vidíš len so svojím vlastným kľúčom.",
     "connect": "Pripojiť v Nastaveniach → Dáta",
     "hide": "Skryť"
+  },
+  "variants": {
+    "title": "Pod číslom {num} je viac setov",
+    "hint": "Ktorý z nich hľadáš? Číslo z krabice majú spoločné, líšia sa variantom za pomlčkou."
   }
 }

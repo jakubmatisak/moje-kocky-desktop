@@ -236,6 +236,9 @@ export interface paths {
         /**
          * Start Brickset Backfill
          * @description Doplní popis, štítky a hodnotenie setom zo zbierky, najviac 40 za beh.
+         *
+         *     Popri tom aj hlavnú tému setom spred nej (``theme_roots``): zoznam tém
+         *     Rebrickable je jedno volanie zadarmo a bez práce nejde von nič.
          */
         post: operations["start_brickset_backfill_api_v1_catalog_brickset_backfill_post"];
         delete?: never;
@@ -325,6 +328,29 @@ export interface paths {
         };
         /** Get Catalog Item */
         get: operations["get_catalog_item_api_v1_catalog__num__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/{num}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Variants
+         * @description Sety pod holým číslom (4206-1, 4206-2), aby si používateľ vybral.
+         *
+         *     Pridať set a Overiť cenu sa pýtajú pred hľadaním; pri jednom variante
+         *     alebo pri sérii je zoznam kratší než dva a výber sa neukáže.
+         */
+        get: operations["get_variants_api_v1_catalog__num__variants_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3830,6 +3856,24 @@ export interface components {
             /** Alternates */
             alternates?: number | null;
         };
+        /**
+         * SetVariantOut
+         * @description Jeden set pod holým číslom z krabice (4206-1, 4206-2) na výber.
+         */
+        SetVariantOut: {
+            /** Catalog Num */
+            catalog_num: string;
+            /** Name */
+            name: string;
+            /** Year */
+            year?: number | null;
+            /** Theme */
+            theme?: string | null;
+            /** Num Parts */
+            num_parts?: number | null;
+            /** Image Url */
+            image_url?: string | null;
+        };
         /** ShareCreateRequest */
         ShareCreateRequest: {
             /**
@@ -4974,6 +5018,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_variants_api_v1_catalog__num__variants_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                num: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetVariantOut"][];
                 };
             };
             /** @description Validation Error */

@@ -133,6 +133,16 @@ async def auth_client(client, monkeypatch) -> AsyncClient:
 
 
 @pytest.fixture(autouse=True)
+def _forget_themes():
+    """Témy Rebrickable sú v pamäti procesu; test nesmie dostať cudzie."""
+    from lego_api.providers.rebrickable import forget_themes
+
+    forget_themes()
+    yield
+    forget_themes()
+
+
+@pytest.fixture(autouse=True)
 def _forget_price_misses():
     """Pamäť neúspešných cien je v procese; test nesmie vidieť cudzí neúspech."""
     from lego_api.services import price_misses

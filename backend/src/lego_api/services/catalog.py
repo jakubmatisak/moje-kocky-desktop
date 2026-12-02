@@ -40,6 +40,11 @@ def normalize_num(raw: str) -> list[str]:
     return [value]
 
 
+def _variant_order(num: str) -> tuple[int, str]:
+    suffix = num.rsplit("-", 1)[-1]
+    return (int(suffix), num) if suffix.isdigit() else (10_000, num)
+
+
 def base_number(num: str) -> str:
     """Z ``71046-3`` urobí ``71046``. Iné tvary nechá tak."""
     match = _NUMBERED_VARIANT.match(num)
@@ -83,6 +88,42 @@ class CatalogService:
             if found is not None:
                 return found
         return None
+
+    async def variants(self, num: str) -> list[CatalogMetadata]:
+        """Sety pod holým číslom z krabice: 4206-1 koľajnice aj 4206-2 auto.
+
+        Len pri holom čísle a nie pri sérii (tá má vlastný výber figúrok).
+        S kľúčom Rebrickable jedno hľadanie, bez neho len to, čo je v katalógu.
+        Nič sa neukladá; vybraný set potom ide bežným ``resolve``.
+        """
+        if not is_bare_number(num):
+            return []
+        base = num.strip()
+        local = await self._session.get(CatalogItem, base)
+        if local is not None and local.is_series:
+            return []
+        found: dict[str, CatalogMetadata] = {}
+        stmt = select(CatalogItem).where(CatalogItem.catalog_num.like(f"{base}-%"))
+        for item in (await self._session.execute(stmt)).scalars():
+            suffix = item.catalog_num[len(base) + 1 :]
+            if not suffix.isdigit() or item.parent_num:
+                continue
+            found[item.catalog_num] = CatalogMetadata(
+                catalog_num=item.catalog_num,
+                name=item.name,
+                year=item.year,
+                theme=item.theme,
+                num_parts=item.num_parts,
+                image_url=item.image_url,
+            )
+        remote = await self._rebrickable.number_variants(base)
+        for meta in remote or []:
+            if self._is_cmf(meta):
+                # Figúrky zberateľskej série: výber robí séria, nie tento zoznam.
+                return []
+            meta.theme = meta.theme_root or meta.theme
+            found[meta.catalog_num] = meta
+        return sorted(found.values(), key=lambda m: _variant_order(m.catalog_num))
 
     async def resolve(self, num: str, refresh: bool = False) -> CatalogItem | None:
         """Vráti položku z databázy, prípadne ju dotiahne z internetu.
@@ -226,6 +267,7 @@ class CatalogService:
         item.kind = meta.kind
         item.base_year = meta.year if meta.year is not None else item.base_year
         item.base_theme = meta.theme or item.base_theme
+        item.base_theme_root = meta.theme_root or item.base_theme_root
         item.base_num_parts = meta.num_parts if meta.num_parts is not None else item.base_num_parts
         item.base_num_minifigs = (
             meta.num_minifigs if meta.num_minifigs is not None else item.base_num_minifigs

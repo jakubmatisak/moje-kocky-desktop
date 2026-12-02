@@ -1525,5 +1525,9 @@
     "intro": "These appear once you connect a key to the service (or switch it on). You only see data from a service with your own key.",
     "connect": "Connect in Settings → Data",
     "hide": "Hide"
+  },
+  "variants": {
+    "title": "More than one set uses number {num}",
+    "hint": "Which one do you mean? They share the number on the box and differ in the variant after the dash."
   }
 }

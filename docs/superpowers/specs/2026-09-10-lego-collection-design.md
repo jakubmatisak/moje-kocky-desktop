@@ -598,7 +598,15 @@ len keď sa zmenila.
    `10294-1` a potom `10294`.
 2. Ak tam nie je, stiahne sa z Rebrickable a doplní z Brickset.
 3. Set nevracia názov témy, len `theme_id`, preto sa dotiahne cez
-   `/themes/{id}/`.
+   `/themes/{id}/`, aj s koreňom stromu tém (`theme_root`).
+
+**Hlavná téma a podtéma** (2026-12-02, 1.9.0): téma setu je hlavná (City),
+z Brickset, inak koreň Rebrickable; najužšia téma Rebrickable (Mining) je
+podtéma, keď ju nedá BrickEconomy. Figúrky zo sérií ostávajú pod sériou.
+Staršie sety dostanú koreň na pozadí (`services/theme_roots.py`, jeden zoznam
+tém Rebrickable). **Holé číslo s viacerými setmi** (4206-1 koľajnice, 4206-2
+smetiarske auto) ponúkne pri Pridať set aj Overiť cenu výber
+(`GET /catalog/{num}/variants`).
 
 Set, ktorý nie je v žiadnom katalógu, sa dá zadať ručne (`POST /catalog`).
 

@@ -17,7 +17,9 @@
   import PriceHistoryChart from '@/components/PriceHistoryChart.vue'
   import SetImage from '@/components/SetImage.vue'
   import SortHeader from '@/components/SortHeader.vue'
+  import VariantPickerDialog from '@/components/VariantPickerDialog.vue'
   import { usePageLoad } from '@/composables/usePageLoad'
+  import { useVariantPicker } from '@/composables/useVariantPicker'
   import { useScanCodes } from '@/scanner/useScanCodes'
   import { useAuthStore } from '@/stores/auth'
   import { isBarcode } from '@/utils/barcode'
@@ -30,6 +32,9 @@
   const FRESH_HOURS = 24
 
   const { t } = useI18n()
+  // Holé číslo pod viacerými setmi (4206): najprv výber, až potom volanie o cenu.
+  const { open: variantsOpen, variants, pick: pickVariant, choose: chooseVariant } = useVariantPicker()
+  const variantFor = ref('')
   const auth = useAuthStore()
   /** Na širokej obrazovke je stránka na výšku okna a tabuľka sa posúva sama. */
   const { smAndDown } = useDisplay()
@@ -143,7 +148,8 @@
     busy.value = true
     reset()
     try {
-      const num = isBarcode(value) ? await numberFromBarcode(value) : value
+      variantFor.value = value
+      const num = isBarcode(value) ? await numberFromBarcode(value) : await pickVariant(value)
       if (!num) return
       const { data, error } = await api.POST('/prices/lookup/{num}', { params: { path: { num } } })
       if (error || !data) {
@@ -423,6 +429,8 @@
         </template>
       </v-data-table>
     </v-card>
+
+    <VariantPickerDialog :number="variantFor" :open="variantsOpen" :variants="variants" @choose="chooseVariant" />
   </div>
 </template>
 
